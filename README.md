@@ -41,57 +41,159 @@ script.json
 
 ## Prerequisites
 
-- **Node.js** `22+`
-- **FFmpeg & FFprobe** (on system `PATH`)
-- **Google Chrome** (or Chromium / Edge; override via `CHROME=/path/to/chrome`)
-- **Python** `3.10+` (or `uv`)
-- **~0.9 GB disk space** for one-time free model downloads (`kokoro-v1.0.onnx` + `voices-v1.0.bin` + Whisper `small.en`)
+| Dependency | Requirement | Why It Is Needed | Install |
+| :--- | :--- | :--- | :--- |
+| **Node.js** | `22+` *(zero `npm` packages needed)* | Runs `tools/capture.mjs` (uses built-in `WebSocket`, `fetch`, `http`) | [nodejs.org](https://nodejs.org) · `winget install OpenJS.NodeJS.LTS` · `brew install node` |
+| **FFmpeg & FFprobe** | Latest on `PATH` | Compiles rendered frames + audio mix into MP4 and inspects timing/streams | `winget install Gyan.FFmpeg` · `brew install ffmpeg` · `sudo apt install ffmpeg` |
+| **Google Chrome** | Chrome / Chromium / Edge | Headless Three.js & Canvas rendering (`CHROME=/path/to/chrome` overrides path) | [google.com/chrome](https://www.google.com/chrome/) |
+| **Python** | `3.10+` (or `uv`) | Runs Kokoro TTS (`voice.py`), Whisper alignment (`words.py`), and audio mixing (`mix.py`) | [python.org](https://www.python.org) · `winget install Python.Python.3.12` · `brew install python` |
+| **Disk Space** | `~0.9 GB` free | One-time local download for Kokoro (`~340 MB`) + Whisper `small.en` (`~0.5 GB`) | Stored in `~/.faceless-shorts/` (override with `FACELESS_HOME`) |
 
 ---
 
-## Quick Start
+## Python Modules Required
 
-1. **Install dependencies & download local models** (via Git Bash on Windows, or macOS/Linux terminal):
+All Python dependencies are listed in [`requirements.txt`](./requirements.txt):
 
-   ```bash
-   bash scripts/setup.sh
-   ```
+| Package | Used By | Purpose |
+| :--- | :--- | :--- |
+| **`numpy`** | `scripts/voice.py`, `tools/mix.py` | Audio buffer processing & procedural SFX/music waveform synthesis |
+| **`scipy`** | `tools/mix.py` | Signal filtering (Butterworth low/high/band-pass) and `.wav` export |
+| **`kokoro-onnx`** | `scripts/voice.py` | Local Apache-2.0 Kokoro-82M text-to-speech (`am_michael`, `af_heart`, etc.) |
+| **`faster-whisper`** | `scripts/words.py` | Word-level audio alignment (`small.en` int8 on CPU) for synced captions |
 
-   Builds `~/.faceless-shorts/venv` (`numpy`, `scipy`, `kokoro-onnx`, `faster-whisper`) and downloads models once, printing `All set` when ready.
+> Note: `scripts/estimate.py` uses only the Python standard library if you want to test captions-only cuts before downloading TTS/Whisper models.
 
-2. **Verify all 6 styles end-to-end:**
+---
 
-   ```bash
-   bash scripts/selftest.sh
-   ```
+## Installation Guide
 
-   Prints `SELFTEST PASSED` after checking voice timing, scene rendering, audio mixing, QA contact sheets, and draft video clips across every style.
+### Step 1: Clone the Repository
 
-3. **Create a new video project from a template:**
+```bash
+git clone https://github.com/PABITRA-420/FacelessShorts.git
+cd FacelessShorts
+```
+
+### Step 2: Install Python Modules & Local Models
+
+Choose **Option A** (automatic script) or **Option B** (manual setup).
+
+#### Option A — Automatic Setup *(Recommended)*
+
+Run `setup.sh` (on Windows, use **Git Bash** included with Git for Windows):
+
+```bash
+bash scripts/setup.sh
+```
+
+What `setup.sh` does automatically:
+1. Checks `node` (`22+`), `ffmpeg`/`ffprobe`, `chrome`, and Python (`3.10+`).
+2. Creates an isolated virtual environment at `~/.faceless-shorts/venv` (uses `uv` if available, else `python -m venv`).
+3. Installs `numpy`, `scipy`, `kokoro-onnx`, and `faster-whisper`.
+4. Downloads Kokoro-82M (`kokoro-v1.0.onnx` and `voices-v1.0.bin`) into `~/.faceless-shorts/kokoro/` and caches Whisper `small.en`.
+5. Prints **`All set`** when ready. It is safe to re-run anytime.
+
+#### Option B — Manual Python Virtual Environment Setup
+
+If you prefer creating the environment manually:
+
+**Windows (PowerShell):**
+
+```powershell
+python -m venv "$env:USERPROFILE\.faceless-shorts\venv"
+& "$env:USERPROFILE\.faceless-shorts\venv\Scripts\python.exe" -m pip install --upgrade pip
+& "$env:USERPROFILE\.faceless-shorts\venv\Scripts\python.exe" -m pip install -r requirements.txt
+& "$env:USERPROFILE\.faceless-shorts\venv\Scripts\python.exe" scripts/voice.py --download
+```
+
+**macOS / Linux (Bash):**
+
+```bash
+python3 -m venv ~/.faceless-shorts/venv
+~/.faceless-shorts/venv/bin/python -m pip install --upgrade pip
+~/.faceless-shorts/venv/bin/python -m pip install -r requirements.txt
+~/.faceless-shorts/venv/bin/python scripts/voice.py --download
+```
+
+*(Optionally pre-cache Whisper `small.en`: `python -c "from faster_whisper import WhisperModel; WhisperModel('small.en', device='cpu', compute_type='int8')"`.)*
+
+### Step 3: Verify Every Style (`selftest.sh`)
+
+```bash
+bash scripts/selftest.sh
+```
+
+Or run without voice/Whisper models first (`--no-voice` uses estimated word timing):
+
+```bash
+bash scripts/selftest.sh --no-voice
+```
+
+When all 6 styles pass scene validation, audio mixing, contact-sheet capture, and 4 s draft MP4 export, it prints **`SELFTEST PASSED`**.
+
+---
+
+## Quick Start: Creating & Rendering a Short
+
+1. **Scaffold a new project** from any of the 6 style templates (`--list` shows all styles):
 
    ```bash
    bash scripts/new_video.sh deep-dive my-short --dir ./projects
    cd ./projects/my-short
    ```
 
-4. **Generate voiceover, align words, verify visuals, mix audio, and render:**
+2. **Edit `script.json` & `src/shots.js`** (follow that style's `STYLE.md`).
+
+3. **Generate narration & word timestamps:**
+
+   - **Git Bash / macOS / Linux:**
+     ```bash
+     bash ../../scripts/py ../../scripts/voice.py .
+     bash ../../scripts/py ../../scripts/words.py .
+     ```
+   - **Windows PowerShell:**
+     ```powershell
+     $py = "$env:USERPROFILE\.faceless-shorts\venv\Scripts\python.exe"
+     & $py ..\..\scripts\voice.py .
+     & $py ..\..\scripts\words.py .
+     ```
+   - *Custom voice recording:* `& $py ../../scripts/words.py . --audio path/to/recording.m4a`
+   - *Captions-only (no audio):* `& $py ../../scripts/estimate.py .`
+
+4. **Check scenes, synthesize SFX/music & inspect the QA contact sheet:**
 
    ```bash
-   # From repository root: generate narration & word timestamps
-   bash ../../scripts/py ../../scripts/voice.py .
-   bash ../../scripts/py ../../scripts/words.py .
-
-   # Validate shot code, generate sound cues, mix soundtrack, inspect full QA contact sheet
    node tools/capture.mjs check
    node tools/capture.mjs cues
-   bash ../../scripts/py tools/mix.py .
+   bash ../../scripts/py tools/mix.py .       # PowerShell: & $py tools/mix.py .
    node tools/capture.mjs sheet review/all.jpg 0.5 10
-
-   # Render final vertical MP4 (set FPS=24 for Deep Dive 3D)
-   FPS=24 node tools/capture.mjs video renders/output.mp4
    ```
 
-   > **Note on machines without GPU acceleration:** Pass `SOFTWARE_GL=1 QS='&res=0.6&aa=0&shadow=1024'` when running `node tools/capture.mjs` for 3D styles.
+5. **Render the final vertical MP4:**
+
+   ```bash
+   # Deep Dive 3D uses 24 fps (Bash):
+   FPS=24 node tools/capture.mjs video renders/output.mp4
+
+   # Windows PowerShell:
+   $env:FPS = '24'; node tools/capture.mjs video renders/output.mp4
+   ```
+
+   Other helpful `capture.mjs` commands:
+   - `node tools/capture.mjs frames review/frames "1.2,8.4"` — export full-size JPEGs for specific timestamps
+   - `node tools/capture.mjs preview` — start a local preview server at `http://127.0.0.1:8765/`
+   - `node tools/capture.mjs video renders/draft.mp4 --draft` — fast lower-quality test render
+
+---
+
+## Troubleshooting
+
+- **No GPU / cloud sandbox (3D styles slow or WebGL fails):** Run with software SwiftShader and reduced 3D resolution:
+  - Bash: `SOFTWARE_GL=1 QS='&res=0.6&aa=0&shadow=1024' FPS=24 node tools/capture.mjs video renders/out.mp4`
+  - PowerShell: `$env:SOFTWARE_GL='1'; $env:QS='&res=0.6&aa=0&shadow=1024'; $env:FPS='24'; node tools/capture.mjs video renders/out.mp4`
+- **Chrome not found:** Install Chrome or point `CHROME` explicitly (`export CHROME="/path/to/chrome"` or `$env:CHROME="C:\Program Files\Google\Chrome\Application\chrome.exe"`).
+- **Available AI voices:** Run `bash scripts/py scripts/voice.py --list` (`am_michael`, `am_puck`, `am_fenrir`, `af_heart`, `bm_george`, etc.).
 
 ---
 
@@ -100,7 +202,8 @@ script.json
 ```text
 FacelessShorts/
 ├── SKILL.md                  # Full workflow specification, script guidelines, QA checklist & render rules
-├── README.md                 # Project overview, pipeline architecture & usage guide
+├── README.md                 # Project overview, Python setup, installation guide & usage
+├── requirements.txt          # Python packages (numpy, scipy, kokoro-onnx, faster-whisper)
 ├── LICENSE                   # MIT License
 ├── .gitignore                # Excludes generated MP4/WAV renders, QA sheets, local venv & downloaded models
 ├── scripts/
