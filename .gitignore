@@ -1,0 +1,26 @@
+# Generated video, audio, and QA outputs
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.mp3
+*.m4a
+renders/
+review/
+_selftest/
+_chunks/
+
+# Downloaded TTS/Whisper models and Python environments
+.faceless-shorts/
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Dependencies, OS metadata, and temporary logs
+node_modules/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
